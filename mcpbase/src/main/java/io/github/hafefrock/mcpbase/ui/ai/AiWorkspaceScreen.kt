@@ -63,6 +63,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -374,72 +375,83 @@ fun AiWorkspaceScreen(
           )
         }
 
-        // Bottom Input Bar
-        Surface(
-          color = colorScheme.surface.copy(alpha = 0.96f),
-          tonalElevation = 2.dp,
-          modifier = Modifier.fillMaxWidth(),
+        // Kolom input: tanpa panel dan garis pemisah, menyatu dengan latar layar chat.
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = if (compact) 6.dp else 10.dp),
+          verticalAlignment = Alignment.Bottom,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          Column(modifier = Modifier.fillMaxWidth()) {
-            HorizontalDivider(color = colorScheme.outline.copy(alpha = 0.45f))
-            Row(
-              modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = if (compact) 6.dp else 10.dp),
-              verticalAlignment = Alignment.Bottom,
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              OutlinedTextField(
-                value = promptInput,
-                onValueChange = { promptInput = it },
-                placeholder = {
-                  Text(
-                    text = "Tanya kode, debug error, atau perintah MCP…",
-                    style = MaterialTheme.typography.bodyMedium,
-                  )
-                },
-                maxLines = 5,
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier
-                  .weight(1f)
-                  .testTag("ai_prompt_input"),
+          OutlinedTextField(
+            value = promptInput,
+            onValueChange = { promptInput = it },
+            placeholder = {
+              Text(
+                text = "Tanya Cyberorg AI…",
+                style = MaterialTheme.typography.bodyLarge,
               )
+            },
+            leadingIcon = {
+              Icon(
+                imageVector = Icons.Rounded.AutoAwesome,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+              )
+            },
+            maxLines = 5,
+            shape = RoundedCornerShape(28.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+              focusedContainerColor = colorScheme.surface.copy(alpha = 0.92f),
+              unfocusedContainerColor = colorScheme.surface.copy(alpha = 0.92f),
+              focusedBorderColor = colorScheme.primary.copy(alpha = 0.7f),
+              unfocusedBorderColor = colorScheme.outline.copy(alpha = 0.35f),
+              focusedPlaceholderColor = colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+              unfocusedPlaceholderColor = colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+              focusedLeadingIconColor = colorScheme.primary,
+              unfocusedLeadingIconColor = colorScheme.primary.copy(alpha = 0.75f),
+            ),
+            modifier = Modifier
+              .weight(1f)
+              .testTag("ai_prompt_input"),
+          )
 
-              if (uiState.isGenerating) {
-                FilledTonalButton(
-                  onClick = { controller.stopGeneration() },
-                  colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = colorScheme.errorContainer,
-                    contentColor = colorScheme.onErrorContainer,
-                  ),
-                  modifier = Modifier
-                    .height(52.dp)
-                    .testTag("ai_stop_button"),
-                ) {
-                  Icon(
-                    imageVector = Icons.Rounded.Stop,
-                    contentDescription = "Hentikan",
-                  )
-                }
-              } else {
-                Button(
-                  onClick = {
-                    val text = promptInput
-                    promptInput = ""
-                    controller.sendMessage(text)
-                  },
-                  enabled = promptInput.isNotBlank(),
-                  shape = RoundedCornerShape(16.dp),
-                  modifier = Modifier
-                    .height(52.dp)
-                    .testTag("ai_send_button"),
-                ) {
-                  Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.Send,
-                    contentDescription = "Kirim Prompt",
-                  )
-                }
-              }
+          if (uiState.isGenerating) {
+            FilledTonalButton(
+              onClick = { controller.stopGeneration() },
+              shape = CircleShape,
+              contentPadding = PaddingValues(0.dp),
+              colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = colorScheme.errorContainer,
+                contentColor = colorScheme.onErrorContainer,
+              ),
+              modifier = Modifier
+                .size(56.dp)
+                .testTag("ai_stop_button"),
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.Stop,
+                contentDescription = "Hentikan",
+              )
+            }
+          } else {
+            Button(
+              onClick = {
+                val text = promptInput
+                promptInput = ""
+                controller.sendMessage(text)
+              },
+              enabled = promptInput.isNotBlank(),
+              shape = CircleShape,
+              contentPadding = PaddingValues(0.dp),
+              modifier = Modifier
+                .size(56.dp)
+                .testTag("ai_send_button"),
+            ) {
+              Icon(
+                imageVector = Icons.AutoMirrored.Rounded.Send,
+                contentDescription = "Kirim Prompt",
+              )
             }
           }
         }
