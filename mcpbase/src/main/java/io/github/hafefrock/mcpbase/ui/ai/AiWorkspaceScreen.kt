@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -140,7 +140,10 @@ fun AiWorkspaceScreen(
     contentWindowInsets = contentWindowInsets,
     snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
   ) { innerPadding ->
-    Box(
+    // Tinggi yang tersedia sudah dikurangi keyboard: TermuxActivity memakai adjustResize, jadi
+    // jendela mengecil sendiri saat keyboard muncul. imePadding() dihapus supaya tinggi keyboard
+    // tidak terhitung dua kali (itu yang membuat area chat hilang).
+    BoxWithConstraints(
       modifier = Modifier
         .fillMaxSize()
         .padding(innerPadding)
@@ -148,10 +151,20 @@ fun AiWorkspaceScreen(
           theme = selectedTheme,
           colorScheme = colorScheme,
           activeBoost = uiState.isGenerating || uiState.localServerStatus.isRunning,
-        )
-        .imePadding(),
+        ),
       contentAlignment = Alignment.TopCenter,
     ) {
+      // Layar pendek (biasanya saat keyboard terbuka): header dan kolom input dibuat ringkas
+      // agar area pesan tetap terlihat.
+      val compact = maxHeight < 500.dp
+
+      // Saat ukuran berubah (keyboard muncul/hilang) tampilkan lagi pesan terbaru.
+      LaunchedEffect(maxHeight) {
+        if (activeMessages.isNotEmpty()) {
+          listState.scrollToItem(activeMessages.size - 1)
+        }
+      }
+
       Column(
         modifier = Modifier
           .fillMaxSize()
@@ -166,7 +179,7 @@ fun AiWorkspaceScreen(
           Row(
             modifier = Modifier
               .fillMaxWidth()
-              .padding(horizontal = 12.dp, vertical = 8.dp),
+              .padding(horizontal = 12.dp, vertical = if (compact) 2.dp else 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
           ) {
@@ -198,7 +211,7 @@ fun AiWorkspaceScreen(
                 .testTag("ai_engine_pill"),
             ) {
               Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = if (compact) 6.dp else 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
               ) {
@@ -217,16 +230,18 @@ fun AiWorkspaceScreen(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                   )
-                  Text(
-                    text = if (uiState.config.mcpToolsEnabled) {
-                      "MCP Aktif (${uiState.activeToolCount} tool)"
-                    } else {
-                      "Mode Chat Murni"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                  )
+                  if (!compact) {
+                    Text(
+                      text = if (uiState.config.mcpToolsEnabled) {
+                        "MCP Aktif (${uiState.activeToolCount} tool)"
+                      } else {
+                        "Mode Chat Murni"
+                      },
+                      style = MaterialTheme.typography.labelSmall,
+                      color = colorScheme.onSurfaceVariant,
+                      maxLines = 1,
+                    )
+                  }
                 }
               }
             }
@@ -370,7 +385,7 @@ fun AiWorkspaceScreen(
             Row(
               modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 12.dp, vertical = if (compact) 6.dp else 10.dp),
               verticalAlignment = Alignment.Bottom,
               horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
