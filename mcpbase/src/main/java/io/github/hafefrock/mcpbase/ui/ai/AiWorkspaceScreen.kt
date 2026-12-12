@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AddComment
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Security
@@ -49,6 +51,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -59,6 +63,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -102,6 +107,7 @@ fun AiWorkspaceScreen(
   controller: AiAgentController,
   selectedTheme: AppTheme,
   contentWindowInsets: WindowInsets = WindowInsets(0, 0, 0, 0),
+  onBack: () -> Unit = {},
 ) {
   val uiState by controller.uiState.collectAsStateWithLifecycle()
   val clipboardManager = LocalClipboardManager.current
@@ -111,6 +117,7 @@ fun AiWorkspaceScreen(
 
   var promptInput by rememberSaveable { mutableStateOf("") }
   var showThreadsSheet by rememberSaveable { mutableStateOf(false) }
+  var showMenu by remember { mutableStateOf(false) }
 
   val activeMessages = uiState.activeThread?.messages.orEmpty()
 
@@ -134,7 +141,10 @@ fun AiWorkspaceScreen(
     contentWindowInsets = contentWindowInsets,
     snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
   ) { innerPadding ->
-    Box(
+    // Tinggi yang tersedia sudah dikurangi keyboard: TermuxActivity memakai adjustResize, jadi
+    // jendela mengecil sendiri saat keyboard muncul. imePadding() dihapus supaya tinggi keyboard
+    // tidak terhitung dua kali (itu yang membuat area chat hilang).
+    BoxWithConstraints(
       modifier = Modifier
         .fillMaxSize()
         .padding(innerPadding)
@@ -142,10 +152,20 @@ fun AiWorkspaceScreen(
           theme = selectedTheme,
           colorScheme = colorScheme,
           activeBoost = uiState.isGenerating || uiState.localServerStatus.isRunning,
-        )
-        .imePadding(),
+        ),
       contentAlignment = Alignment.TopCenter,
     ) {
+      // Layar pendek (biasanya saat keyboard terbuka): header dan kolom input dibuat ringkas
+      // agar area pesan tetap terlihat.
+      val compact = maxHeight < 500.dp
+
+      // Saat ukuran berubah (keyboard muncul/hilang) tampilkan lagi pesan terbaru.
+      LaunchedEffect(maxHeight) {
+        if (activeMessages.isNotEmpty()) {
+          listState.scrollToItem(activeMessages.size - 1)
+        }
+      }
+
       Column(
         modifier = Modifier
           .fillMaxSize()
@@ -160,10 +180,21 @@ fun AiWorkspaceScreen(
           Row(
             modifier = Modifier
               .fillMaxWidth()
-              .padding(horizontal = 12.dp, vertical = 8.dp),
+              .padding(horizontal = 12.dp, vertical = if (compact) 2.dp else 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
           ) {
+            IconButton(
+              onClick = onBack,
+              modifier = Modifier.testTag("ai_back_button"),
+            ) {
+              Icon(
+                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = "Kembali",
+                tint = colorScheme.onSurface,
+              )
+            }
+
             val engineReady = if (uiState.config.engineMode == AiEngineMode.CLOUD) {
               uiState.hasActiveCloudApiKey()
             } else {
@@ -181,7 +212,7 @@ fun AiWorkspaceScreen(
                 .testTag("ai_engine_pill"),
             ) {
               Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = if (compact) 6.dp else 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
               ) {
@@ -200,16 +231,18 @@ fun AiWorkspaceScreen(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                   )
-                  Text(
-                    text = if (uiState.config.mcpToolsEnabled) {
-                      "MCP Aktif (${uiState.activeToolCount} tool)"
-                    } else {
-                      "Mode Chat Murni"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                  )
+                  if (!compact) {
+                    Text(
+                      text = if (uiState.config.mcpToolsEnabled) {
+                        "MCP Aktif (${uiState.activeToolCount} tool)"
+                      } else {
+                        "Mode Chat Murni"
+                      },
+                      style = MaterialTheme.typography.labelSmall,
+                      color = colorScheme.onSurfaceVariant,
+                      maxLines = 1,
+                    )
+                  }
                 }
               }
             }
@@ -240,30 +273,37 @@ fun AiWorkspaceScreen(
               )
             }
 
-            IconButton(
-              onClick = { controller.openFloatingOverlay() },
-              modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .testTag("ai_floating_button"),
-            ) {
-              Icon(
-                imageVector = Icons.Rounded.PictureInPictureAlt,
-                contentDescription = "Buka AI Mengambang di Luar APK",
-                tint = colorScheme.primary,
-              )
-            }
-
-            IconButton(
-              onClick = { controller.openAiSettings() },
-              modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .testTag("ai_settings_button"),
-            ) {
-              Icon(
-                imageVector = Icons.Rounded.Settings,
-                contentDescription = "Buka Pengaturan AI",
-                tint = colorScheme.onSurface,
-              )
+            Box {
+              IconButton(
+                onClick = { showMenu = true },
+                modifier = Modifier.testTag("ai_more_button"),
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.MoreVert,
+                  contentDescription = "Menu lainnya",
+                  tint = colorScheme.onSurface,
+                )
+              }
+              DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                DropdownMenuItem(
+                  text = { Text("AI Mengambang") },
+                  leadingIcon = { Icon(Icons.Rounded.PictureInPictureAlt, contentDescription = null) },
+                  onClick = {
+                    showMenu = false
+                    controller.openFloatingOverlay()
+                  },
+                  modifier = Modifier.testTag("ai_floating_button"),
+                )
+                DropdownMenuItem(
+                  text = { Text("Pengaturan AI") },
+                  leadingIcon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
+                  onClick = {
+                    showMenu = false
+                    controller.openAiSettings()
+                  },
+                  modifier = Modifier.testTag("ai_settings_button"),
+                )
+              }
             }
           }
         }
@@ -335,72 +375,83 @@ fun AiWorkspaceScreen(
           )
         }
 
-        // Bottom Input Bar
-        Surface(
-          color = colorScheme.surface.copy(alpha = 0.96f),
-          tonalElevation = 2.dp,
-          modifier = Modifier.fillMaxWidth(),
+        // Kolom input: tanpa panel dan garis pemisah, menyatu dengan latar layar chat.
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = if (compact) 6.dp else 10.dp),
+          verticalAlignment = Alignment.Bottom,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          Column(modifier = Modifier.fillMaxWidth()) {
-            HorizontalDivider(color = colorScheme.outline.copy(alpha = 0.45f))
-            Row(
-              modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-              verticalAlignment = Alignment.Bottom,
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              OutlinedTextField(
-                value = promptInput,
-                onValueChange = { promptInput = it },
-                placeholder = {
-                  Text(
-                    text = "Tanya kode, debug error, atau perintah MCP…",
-                    style = MaterialTheme.typography.bodyMedium,
-                  )
-                },
-                maxLines = 5,
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier
-                  .weight(1f)
-                  .testTag("ai_prompt_input"),
+          OutlinedTextField(
+            value = promptInput,
+            onValueChange = { promptInput = it },
+            placeholder = {
+              Text(
+                text = "Tanya Cyberorg AI…",
+                style = MaterialTheme.typography.bodyLarge,
               )
+            },
+            leadingIcon = {
+              Icon(
+                imageVector = Icons.Rounded.AutoAwesome,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+              )
+            },
+            maxLines = 5,
+            shape = RoundedCornerShape(28.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+              focusedContainerColor = colorScheme.surface.copy(alpha = 0.92f),
+              unfocusedContainerColor = colorScheme.surface.copy(alpha = 0.92f),
+              focusedBorderColor = colorScheme.primary.copy(alpha = 0.7f),
+              unfocusedBorderColor = colorScheme.outline.copy(alpha = 0.35f),
+              focusedPlaceholderColor = colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+              unfocusedPlaceholderColor = colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+              focusedLeadingIconColor = colorScheme.primary,
+              unfocusedLeadingIconColor = colorScheme.primary.copy(alpha = 0.75f),
+            ),
+            modifier = Modifier
+              .weight(1f)
+              .testTag("ai_prompt_input"),
+          )
 
-              if (uiState.isGenerating) {
-                FilledTonalButton(
-                  onClick = { controller.stopGeneration() },
-                  colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = colorScheme.errorContainer,
-                    contentColor = colorScheme.onErrorContainer,
-                  ),
-                  modifier = Modifier
-                    .height(52.dp)
-                    .testTag("ai_stop_button"),
-                ) {
-                  Icon(
-                    imageVector = Icons.Rounded.Stop,
-                    contentDescription = "Hentikan",
-                  )
-                }
-              } else {
-                Button(
-                  onClick = {
-                    val text = promptInput
-                    promptInput = ""
-                    controller.sendMessage(text)
-                  },
-                  enabled = promptInput.isNotBlank(),
-                  shape = RoundedCornerShape(16.dp),
-                  modifier = Modifier
-                    .height(52.dp)
-                    .testTag("ai_send_button"),
-                ) {
-                  Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.Send,
-                    contentDescription = "Kirim Prompt",
-                  )
-                }
-              }
+          if (uiState.isGenerating) {
+            FilledTonalButton(
+              onClick = { controller.stopGeneration() },
+              shape = CircleShape,
+              contentPadding = PaddingValues(0.dp),
+              colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = colorScheme.errorContainer,
+                contentColor = colorScheme.onErrorContainer,
+              ),
+              modifier = Modifier
+                .size(56.dp)
+                .testTag("ai_stop_button"),
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.Stop,
+                contentDescription = "Hentikan",
+              )
+            }
+          } else {
+            Button(
+              onClick = {
+                val text = promptInput
+                promptInput = ""
+                controller.sendMessage(text)
+              },
+              enabled = promptInput.isNotBlank(),
+              shape = CircleShape,
+              contentPadding = PaddingValues(0.dp),
+              modifier = Modifier
+                .size(56.dp)
+                .testTag("ai_send_button"),
+            ) {
+              Icon(
+                imageVector = Icons.AutoMirrored.Rounded.Send,
+                contentDescription = "Kirim Prompt",
+              )
             }
           }
         }
